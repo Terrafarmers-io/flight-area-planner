@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Importe ou desenhe as parcelas, ajuste-as no mapa, calcule o produto e transfira os ficheiros prontos para o comando do drone." />
+    <title>Planeador de Áreas de Voo · Terrafarmers</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="theme-color" content="#0072a3" />
+    <script>
+      // Apply the theme before the first paint to avoid a flash of the wrong theme.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('theme'); } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        // Sign-in (auth.ts): hide the app before the first paint unless this device has a recent session.
+        var sessionMs = Number('2592000000');
+        if (sessionMs > 0) {
+          var signedIn = false;
+          try {
+            var s = JSON.parse(localStorage.getItem('auth') || 'null');
+            signedIn = !!s && typeof s.last === 'number' && Date.now() - s.last < sessionMs;
+          } catch (e) {}
+          if (!signedIn) document.documentElement.setAttribute('data-auth', 'locked');
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-WqKDIEgm.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-QSwJLIw4.css">
+  <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js" defer></script></head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="https://www.terrafarmers.io" target="_blank" rel="noopener" data-i18n-aria="brandLinkLabel">
+        <img class="brand-logo brand-logo-light" src="brand/logo.png" width="108" height="48" alt="" />
+        <img class="brand-logo brand-logo-dark" src="brand/logo-dark.png" width="108" height="48" alt="" />
+      </a>
+      <div class="app-title">
+        <h1 data-i18n="appTitle"></h1>
+        <p data-i18n="appSubtitle"></p>
+      </div>
+      <div class="header-actions">
+        <div id="install" class="info install" hidden>
+          <button id="install-btn" type="button" class="icon-btn info-btn-plain" data-i18n-aria="installLabel" aria-expanded="false" aria-controls="install-help">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="2" width="12" height="20" rx="2.5" />
+              <path d="M12 7v7M9 11.5l3 3 3-3M10 18.5h4" />
+            </svg>
+          </button>
+          <div id="install-help" class="info-bubble install-bubble" role="tooltip"></div>
+        </div>
+        <button id="lang-toggle" class="icon-btn lang-btn" type="button" data-i18n-aria="langButtonLabel">
+          <span class="lang-pt" aria-hidden="true">PT</span><span class="lang-en" aria-hidden="true">EN</span>
+        </button>
+        <button id="theme-toggle" class="icon-btn" type="button">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+            <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+            </g>
+          </svg>
+        </button>
+        <button id="sign-out" class="icon-btn sign-out-btn" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <svg class="auth-lock" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="10.5" width="16" height="10.5" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+        </svg>
+        <h2 id="auth-title" data-i18n="authTitle"></h2>
+        <p data-i18n="authText"></p>
+        <button id="auth-signin" class="btn btn-primary btn-large" type="button" data-i18n="authSignIn"></button>
+        <p id="auth-error" class="auth-error" role="alert" hidden></p>
+        <p id="auth-offline" class="auth-error" data-i18n="authOffline" hidden></p>
+        <p id="auth-note" class="muted small"></p>
+      </div>
+    </section>
+    <div id="update-bar" class="update-bar" role="status" hidden>
+      <span data-i18n="updateReady"></span>
+      <button id="update-reload" class="btn btn-primary btn-small" type="button" data-i18n="updateReload"></button>
+    </div>
+
+    <main class="layout">
+      <section id="panel" class="panel">
+        <div class="panel-scroll">
+        <div id="dropzone" class="dropzone">
+          <p class="dropzone-title" data-i18n="dropTitle"></p>
+          <p class="muted dropzone-or" data-i18n="dropOr"></p>
+          <button id="choose-files" class="btn btn-primary btn-large" type="button" data-i18n="chooseFiles"></button>
+          <input id="file-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-hidden="true" />
+          <p class="muted small with-info"><span data-i18n="supportedFormats"></span><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="drop-map-hint"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="drop-map-hint" class="info-bubble" role="tooltip" data-i18n="dropMapHint"></span></span></p>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <ul id="file-errors" class="issues file-errors"></ul>
+
+        <div class="areas-header">
+          <h2 data-i18n="areasHeading"></h2>
+          <span id="points-ignored" class="muted small"></span>
+          <span class="areas-header-actions">
+            <button id="merge-btn" class="btn btn-small" type="button" data-i18n="mergeAreas" hidden></button>
+            <button id="remove-all-btn" class="btn btn-small" type="button" hidden></button>
+          </span>
+        </div>
+        <ul id="sources" class="sources"></ul>
+        <p id="empty" class="muted empty" data-i18n="noAreas"></p>
+        <ul id="area-list" class="area-list"></ul>
+        <details id="logistics" class="nearby logistics" hidden>
+          <summary><span class="with-info"><span data-i18n="logiTitle"></span><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="logi-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="logi-help" class="info-bubble" role="tooltip"><span class="info-para" data-i18n="logiIntro"></span><span class="info-para" id="logi-note"></span><span class="info-para" data-i18n="logiCredit"></span></span></span></span></summary>
+          <div class="nearby-body">
+            <div class="logi-controls">
+              <label class="field logi-radius"><span data-i18n="logiRadius"></span><span class="spin-input"><input id="logi-radius" type="text" inputmode="numeric" autocomplete="off" data-numeric value="500" /><span class="spinner"><button id="logi-up" class="btn spinner-btn" type="button" data-i18n-aria="logiRadiusUp" data-i18n-title="logiRadiusUp">▲</button><button id="logi-down" class="btn spinner-btn" type="button" data-i18n-aria="logiRadiusDown" data-i18n-title="logiRadiusDown">▼</button></span></span></label>
+              <label class="field logi-radius"><span data-i18n="logiDrone"></span><span class="spin-input"><input id="logi-drone" type="text" inputmode="decimal" autocomplete="off" data-numeric value="5" /><span class="spinner"><button id="logi-drone-up" class="btn spinner-btn" type="button" data-i18n-aria="logiDroneUp" data-i18n-title="logiDroneUp">▲</button><button id="logi-drone-down" class="btn spinner-btn" type="button" data-i18n-aria="logiDroneDown" data-i18n-title="logiDroneDown">▼</button></span></span></label>
+              <button id="logi-suggest" class="btn btn-primary btn-small" type="button" data-i18n="logiSuggest"></button>
+              <button id="logi-clear" class="btn btn-small" type="button" data-i18n="logiClear" hidden></button>
+            </div>
+            <p id="logi-status" class="small logi-status" role="status" aria-live="polite"></p>
+            <ol id="logi-list" class="nearby-list"></ol>
+          </div>
+        </details>
+        <details id="nearby" class="nearby" hidden>
+          <summary><span class="with-info"><span data-i18n="nearbyTitle"></span><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="nearby-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="nearby-help" class="info-bubble" role="tooltip"><span data-i18n="nearbyNote"></span></span></span></span></summary>
+          <div class="nearby-body">
+            <p id="nearby-from" class="small muted"></p>
+            <h3 data-i18n="nearbyWater"></h3>
+            <ol id="nearby-water" class="nearby-list"></ol>
+            <div id="nearby-legend" class="nearby-legend small muted"></div>
+            <h3 data-i18n="nearbyFuel"></h3>
+            <ol id="nearby-fuel" class="nearby-list"></ol>
+          </div>
+        </details>
+        <details id="forecast" class="nearby forecast">
+          <summary><span class="with-info"><span data-i18n="fcTitle"></span><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="fc-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="fc-help" class="info-bubble" role="tooltip"><span data-i18n="fcNote"></span></span></span></span></summary>
+          <div class="nearby-body">
+            <p id="forecast-from" class="small muted"></p>
+            <div id="forecast-days" class="fc-days"></div>
+            <div id="forecast-table" class="fc-table-wrap"></div>
+          </div>
+        </details>
+        </div>
+
+
+        <div class="export-panel">
+          <details id="calc" class="calc">
+            <summary data-i18n="calcTitle"></summary>
+            <div class="calc-body">
+              <fieldset class="calc-kind">
+                <legend class="visually-hidden" data-i18n="calcKindLabel"></legend>
+                <label><input type="radio" name="calc-kind" value="liquid" checked /> <span data-i18n="calcKindLiquid"></span></label>
+                <label><input type="radio" name="calc-kind" value="solid" /> <span data-i18n="calcKindSolid"></span></label>
+              </fieldset>
+              <p id="calc-area" class="small muted"></p>
+              <div id="calc-liquid" class="calc-grid">
+                <div class="field">
+                  <span class="field-title"><label for="calc-dose" data-i18n="calcProductDose"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="calc-dose-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="calc-dose-help" class="info-bubble" role="tooltip" data-i18n="calcDoseHelp"></span></span></span>
+                  <span class="calc-pair">
+                    <input id="calc-dose" type="text" inputmode="decimal" autocomplete="off" data-numeric aria-describedby="calc-dose-help" />
+                    <select id="calc-unit" data-i18n-aria="calcProductUnit"><option value="L"></option><option value="kg"></option></select>
+                  </span>
+                </div>
+                <div class="field">
+                  <span class="field-title"><label for="calc-volume" data-i18n="calcSprayVolume"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="calc-volume-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="calc-volume-help" class="info-bubble" role="tooltip" data-i18n="calcVolumeHelp"></span></span></span>
+                  <input id="calc-volume" type="text" inputmode="decimal" autocomplete="off" data-numeric aria-describedby="calc-volume-help" />
+                </div>
+                <div class="field">
+                  <span class="field-title"><label for="calc-liquid-product" data-i18n="calcLiquidProduct"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="calc-liquid-product-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="calc-liquid-product-help" class="info-bubble" role="tooltip" data-i18n="calcLiquidProductHelp"></span></span></span>
+                  <select id="calc-liquid-product"></select>
+                  <input id="calc-product-density" type="text" inputmode="decimal" autocomplete="off" data-numeric data-i18n-aria="calcDensityCustom" data-i18n-placeholder="calcDensityCustom" hidden />
+                </div>
+                <div class="field">
+                  <label for="calc-tank-l-preset" data-i18n="calcTankLiquid"></label>
+                  <select id="calc-tank-l-preset" class="calc-tank-preset" data-kind="liquid"></select>
+                  <input id="calc-tank-l" type="text" inputmode="decimal" autocomplete="off" data-numeric data-i18n-aria="calcTankLiquid" data-i18n-placeholder="calcTankCustomPlaceholder" hidden />
+                </div>
+                <div class="field">
+                  <label id="calc-pack-label" for="calc-pack"></label>
+                  <input id="calc-pack" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                </div>
+              </div>
+              <div id="calc-solid" class="calc-grid" hidden>
+                <div class="field">
+                  <span class="field-title"><label for="calc-rate" data-i18n="calcRate"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="calc-rate-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="calc-rate-help" class="info-bubble" role="tooltip" data-i18n="calcRateHelp"></span></span></span>
+                  <input id="calc-rate" type="text" inputmode="decimal" autocomplete="off" data-numeric aria-describedby="calc-rate-help" />
+                </div>
+                <div class="field">
+                  <span class="field-title"><label for="calc-material" data-i18n="calcMaterial"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="calc-material-help"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="calc-material-help" class="info-bubble" role="tooltip" data-i18n="calcMaterialHelp"></span></span></span>
+                  <select id="calc-material"></select>
+                  <input id="calc-density" type="text" inputmode="decimal" autocomplete="off" data-numeric data-i18n-aria="calcDensityCustom" data-i18n-placeholder="calcDensityCustom" hidden />
+                </div>
+                <div class="field">
+                  <label for="calc-tank-s-preset" data-i18n="calcTankSolid"></label>
+                  <select id="calc-tank-s-preset" class="calc-tank-preset" data-kind="solid"></select>
+                  <span id="calc-tank-s-custom" class="calc-pair" hidden>
+                    <input id="calc-tank-s" type="text" inputmode="decimal" autocomplete="off" data-numeric data-i18n-aria="calcTankMaxKg" data-i18n-placeholder="calcTankMaxKg" />
+                    <input id="calc-tank-s-vol" type="text" inputmode="decimal" autocomplete="off" data-numeric data-i18n-aria="calcTankVolume" data-i18n-placeholder="calcTankVolume" />
+                  </span>
+                </div>
+              </div>
+              <button id="calc-clear" class="btn btn-small" type="button" data-i18n="calcClear"></button>
+              <dl id="calc-result" class="calc-result" aria-live="polite"></dl>
+              <div class="calc-budget">
+                <label class="calc-budget-toggle"><input id="budget-on" type="checkbox" /> <span data-i18n="budgetTitle"></span></label>
+                <div id="budget-body" class="calc-grid" hidden>
+                  <div class="field">
+                    <label for="budget-basis" data-i18n="budgetBasis"></label>
+                    <select id="budget-basis"><option value="flight" data-i18n="budgetPerFlight"></option><option value="ha" data-i18n="budgetPerHa"></option></select>
+                  </div>
+                  <div class="field">
+                    <label id="budget-price-label" for="budget-price"></label>
+                    <input id="budget-price" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                  </div>
+                  <div class="field">
+                    <label for="budget-base" data-i18n="budgetBase"></label>
+                    <select id="budget-base"></select>
+                  </div>
+                  <div class="field">
+                    <label for="budget-km-price" data-i18n="budgetKmPrice"></label>
+                    <input id="budget-km-price" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                  </div>
+                  <div id="budget-bags" class="calc-pair-fields">
+                    <div class="field">
+                      <label for="calc-bag" data-i18n="budgetBagKg"></label>
+                      <input id="calc-bag" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                    </div>
+                    <div class="field">
+                      <label for="budget-bag-price" data-i18n="budgetBagPrice"></label>
+                      <input id="budget-bag-price" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                    </div>
+                  </div>
+                </div>
+                <dl id="budget-result" class="calc-result" aria-live="polite" hidden></dl>
+              </div>
+              <details id="calc-adjust" class="calc-adjust" hidden>
+                <summary><span class="with-info"><span data-i18n="adjTitle"></span><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="adj-intro"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="adj-intro" class="info-bubble" role="tooltip"></span></span></span></summary>
+                <div class="calc-adjust-body">
+                  <div class="calc-grid">
+                    <div class="field">
+                      <label for="adj-done-ha" data-i18n="adjDoneHa"></label>
+                      <input id="adj-done-ha" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                    </div>
+                    <div class="field">
+                      <label id="adj-done-label" for="adj-done-kg"></label>
+                      <input id="adj-done-kg" type="text" inputmode="decimal" autocomplete="off" data-numeric />
+                    </div>
+                  </div>
+                  <dl id="adj-result" class="calc-result" aria-live="polite"></dl>
+                </div>
+              </details>
+            </div>
+          </details>
+          <div class="field">
+            <span class="field-title"><label for="profile" data-i18n="profileLabel"></label><span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="instructions"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="instructions" class="info-bubble" role="tooltip"></span></span></span>
+            <select id="profile"></select>
+          </div>
+          <div class="export-dock">
+            <p id="total" class="total"></p>
+            <div class="actions">
+              <button id="download" class="btn btn-primary" type="button" data-i18n="download"></button>
+              <button id="report-btn" class="btn" type="button" data-i18n="report"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="panel-resizer" class="panel-resizer" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-aria="resizePanel" data-i18n-title="resizePanel"></div>
+      <section class="map-wrap">
+        <div id="map" role="region" data-i18n-aria="mapLabel"></div>
+        <form id="search" class="map-search" role="search">
+          <div class="map-search-row">
+            <input id="search-input" type="search" autocomplete="off" enterkeyhint="search"
+              data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" />
+            <button type="submit" class="btn btn-primary btn-small" data-i18n="searchButton"></button>
+          </div>
+          <p id="search-status" class="search-status" role="status" hidden></p>
+          <ul id="search-results" class="search-results" data-i18n-aria="searchResultsAria" hidden></ul>
+        </form>
+        <div id="map-tools" class="map-tools">
+          <button id="draw-btn" class="btn map-tool-btn" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 18 8 5l11 3 1 9-9 3z"/><circle cx="4" cy="18" r="2" fill="currentColor"/><circle cx="8" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="8" r="2" fill="currentColor"/></svg>
+            <span data-i18n="drawArea"></span>
+          </button>
+          <button id="measure-btn" class="btn map-tool-btn" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2" stroke-linecap="round"/></g></svg>
+            <span data-i18n="measure"></span>
+          </button>
+        </div>
+        <button id="locate-btn" class="btn map-side-btn map-locate-btn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></g><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>
+        </button>
+        <button id="heading-btn" class="btn map-side-btn map-heading-btn" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4.5 15 12h-6z" fill="currentColor"/><path d="M12 19.5 9 12h6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="fit-btn" class="btn map-side-btn map-fit-btn" type="button" data-i18n-aria="mapFitAreas" data-i18n-title="mapFitAreas" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><path d="M8 9.5 12.5 7.5 16.5 10 15.5 16 9 16.5z"/></g></svg>
+        </button>
+        <button id="fullscreen-btn" class="btn map-side-btn map-fullscreen-btn" type="button" aria-pressed="false">
+          <svg class="icon-enter" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="icon-exit" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="weather-btn" class="btn map-side-btn map-weather-btn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M9 20a3.5 3.5 0 0 1-.5-7A4.8 4.8 0 0 1 17.6 13a3.4 3.4 0 0 1 0 7z"/></g></svg>
+        </button>
+        <button id="view3d-btn" class="btn map-side-btn map-3d-btn" type="button" aria-pressed="false">
+          <span></span>
+        </button>
+        <div id="view3d" class="view3d" hidden>
+          <div id="view3d-canvas" class="view3d-canvas"></div>
+          <div id="view3d-popups" class="view3d-popups leaflet-container"></div>
+          <p id="view3d-status" class="view3d-status" role="status" hidden></p>
+        </div>
+        <p id="map-message" class="map-message" role="status" hidden></p>
+        <div id="power-notice" class="power-notice" role="status" hidden></div>
+        <div id="map-toolbar" class="map-toolbar" hidden>
+          <p id="map-toolbar-value" class="map-toolbar-value" aria-live="polite" hidden></p>
+          <p id="map-toolbar-hint"></p>
+          <p id="map-toolbar-error" class="map-toolbar-error" hidden></p>
+          <div class="map-toolbar-actions">
+            <button id="tb-undo" class="btn btn-small" type="button"></button>
+            <button id="tb-cancel" class="btn btn-small" type="button" data-i18n="cancel"></button>
+            <button id="tb-finish" class="btn btn-primary btn-small" type="button" data-i18n="finish"></button>
+          </div>
+        </div>
+        <div id="map-offline" class="map-offline" hidden data-i18n="mapOffline"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p data-i18n="privacy"></p>
+      <p class="footer-brand"><span data-i18n="madeBy"></span> <a href="https://www.terrafarmers.io" target="_blank" rel="noopener">www.terrafarmers.io</a></p>
+    </footer>
+
+    <section id="report" class="report" hidden>
+      <div class="report-toolbar">
+        <button id="report-print" class="btn btn-primary" type="button" data-i18n="reportPrint"></button>
+        <button id="report-close" class="btn" type="button" data-i18n="close"></button>
+        <span class="info"><button type="button" class="info-btn" data-i18n-aria="moreInfo" aria-expanded="false" aria-controls="report-hint"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg></button><span id="report-hint" class="info-bubble" role="tooltip" data-i18n="reportHint"></span></span>
+      </div>
+      <article class="report-page">
+        <header class="report-header">
+          <img class="report-logo" src="brand/logo.png" width="108" height="48" alt="Terrafarmers" />
+          <h1 data-i18n="reportTitle"></h1>
+        </header>
+        <div class="report-fields">
+          <label class="field"><span data-i18n="reportClient"></span><input id="report-client" type="text" autocomplete="off" /></label>
+          <label class="field"><span data-i18n="reportPlace"></span><input id="report-place" type="text" autocomplete="off" /></label>
+          <label class="field"><span data-i18n="reportDate"></span><input id="report-date" type="date" /></label>
+        </div>
+        <div id="report-map" class="report-map" role="region" data-i18n-aria="reportMapLabel"></div>
+        <div class="report-table-wrap">
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th data-i18n="reportColNumber"></th>
+              <th data-i18n="reportColName"></th>
+              <th class="num" data-i18n="reportColHa"></th>
+              <th class="num report-cut" data-i18n="reportColCut" hidden></th>
+              <th class="num report-perimeter" data-i18n="reportColPerimeter"></th>
+              <th data-i18n="reportColLocation"></th>
+            </tr>
+          </thead>
+          <tbody id="report-rows"></tbody>
+          <tfoot><tr><th></th><th data-i18n="reportTotal"></th><th id="report-total" class="num"></th><th id="report-cut-total" class="num report-cut" hidden></th><th class="report-perimeter"></th><th></th></tr></tfoot>
+        </table>
+        </div>
+        <section id="report-calc" class="report-calc" hidden>
+          <h2 data-i18n="reportApplication"></h2>
+          <dl id="report-calc-list" class="calc-result"></dl>
+        </section>
+        <section id="report-logistics" class="report-calc" hidden>
+          <h2 data-i18n="logiTitle"></h2>
+          <ol id="report-logistics-list" class="report-logi-list"></ol>
+          <p id="report-logi-hidden" class="small muted" hidden></p>
+          <p class="small muted"><span data-i18n="logiReportNote"></span> <span data-i18n="logiCredit"></span></p>
+        </section>
+        <section id="report-budget" class="report-calc" hidden>
+          <h2 data-i18n="budgetTitle"></h2>
+          <dl id="report-budget-list" class="calc-result"></dl>
+        </section>
+        <label class="field report-notes"><span data-i18n="reportNotes"></span><textarea id="report-notes" rows="3"></textarea></label>
+        <footer class="report-footer small" data-i18n="reportGenerated"></footer>
+      </article>
+    </section>
+
+  </body>
+</html>
